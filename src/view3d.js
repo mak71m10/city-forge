@@ -34,6 +34,7 @@ export class View3D {
     const w = this.host.clientWidth, h = this.host.clientHeight
     if (!w || !h) return
     this.gl.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix()
+    if (this.city) this.gl.render(this.city.scene, this.cam) // смена размера стирает кадр
   }
   build(city, keep) {
     this.start()

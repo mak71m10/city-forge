@@ -1215,7 +1215,7 @@ function buildLandmark(m, env) {
   const pagoda = env.style === "dragon" || env.style === "paper";
   const domes = era === "renaissance" || era === "eastern" && !pagoda;
   const dark = wood ? "#29221d" : "#312a2b";
-  const wall = wood ? st.timber : alpine ? "#e5d6be" : st.wall;
+  const wall = alpine ? "#e5d6be" : st.wall;
   const lodge = new THREE2.LOD();
   lodge.name = "city-landmark-" + m.kind;
   const base = env.heightAt(m.x, m.z);
@@ -6953,7 +6953,7 @@ function buildCity(plan, seedName, opts) {
     }
   };
   const monStyle = {
-    wall: mixHex(st.wall, st.plaster[0], 0.35),
+    wall: S.style === "norse" || S.style === "fjord" ? mixHex(mixHex(st.wall, st.plaster[0], 0.35), "#b8946a", 0.42) : mixHex(st.wall, st.plaster[0], 0.35),
     stone: st.stone,
     roof: S.style === "gloom" || S.style === "night" ? "#241f2c" : S.style === "forge" ? "#24242a" : st.roof[0],
     dark: S.style === "gloom" ? "#1f1c24" : st.tower,
