@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Генератор фэнтезийных городов: план и объёмный город сразу, с ручной правкой и выгрузкой файлов.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%23b8863b' d='M4 28V12h4v3h3v-3h4V6l4-4 4 4v9h5v13h-8v-6a3 3 0 0 0-6 0v6z'/></svg>">
+<title>Градостроитель</title>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<header>
+  <button id="menu" class="ghost" aria-label="Настройки">Настройки</button>
+  <h1>Градостроитель</h1>
+  <input id="name" aria-label="Название города" spellcheck="false">
+  <div class="seg" id="views" role="group" aria-label="Вид"><button data-v="plan">План</button><button data-v="both">Рядом</button><button data-v="city">3D</button></div>
+  <div class="grow"></div>
+  <button id="undo" class="ghost" title="Ctrl+Z">Отменить</button><button id="redo" class="ghost" title="Ctrl+Y">Вернуть</button>
+  <details id="files"><summary>Файлы</summary><div class="drop">
+    <b>План</b><button data-f="png">Картинка PNG</button><button data-f="svg">Вектор SVG</button><button data-f="bare">PNG без подписей</button>
+    <b>Объёмный город</b><button data-f="glb">Модель GLB</button><button data-f="stl">Для печати STL</button><button data-f="shot">Снимок вида</button>
+    <b>Проект</b><button data-f="save">Сохранить город</button><button data-f="open">Открыть город</button>
+  </div></details>
+  <input id="file" type="file" accept=".json,.city" hidden>
+</header>
+<main data-view="both">
+  <aside id="side"></aside>
+  <section id="plan">
+    <svg id="sheet" tabindex="0" aria-label="План города"></svg>
+    <div class="tools" role="group" aria-label="Инструменты"></div>
+    <div id="card" hidden></div>
+    <p id="tip"></p>
+    <div class="zoom"><button data-z="1.3">+</button><button data-z="0.77">−</button><button data-z="0">Весь</button></div>
+  </section>
+  <section id="city">
+    <div id="stage"></div>
+    <div class="bar">
+      <button data-m="walk">Прогулка</button><button data-m="tour">Облёт</button><button data-m="labels" class="on">Подписи</button>
+      <label>Время <input id="hour" type="range" min="0" max="23.9" step="0.1" value="13"><output id="clock">13:00</output></label>
+      <select id="weather" aria-label="Погода"></select>
+    </div>
+    <div id="stick" hidden><i></i></div>
+    <button id="fresh" hidden>Обновить 3D</button>
+    <p id="who" hidden></p>
+  </section>
+  <div id="busy"><span>Строю город</span></div>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
