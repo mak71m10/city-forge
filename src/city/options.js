@@ -49,24 +49,45 @@ export const FORMS = {
 export const STREETS = { rings: 'Кольца', bends: 'Кривые улочки', grid: 'Сетка', terrace: 'Террасы', shore: 'Вдоль берега', canal: 'Каналы' }
 export const WATERS = { none: 'Без воды', river: 'Река', sea: 'Море' }
 export const LANDS = { plain: 'Равнина', hills: 'Холмы', rocky: 'Горы' }
+export const AROUND = { near: 'Тесная', mid: 'Обычная', wide: 'Просторная' }
+export const LOOKS2D = { color: 'Цветная', parchment: 'Пергамент', ink: 'Чертёж', night: 'Ночная', districts: 'По кварталам', age: 'По возрасту' }
 export const LOTS = { row: 'Стена к стене', court: 'Замкнутые дворы', yards: 'Отдельные дворы' }
 export const WALLS = { auto: 'По размеру', none: 'Без стен', wall: 'Стены', high: 'Крепостные', huge: 'Исполинские' }
-export const CASTLES = { none: 'Нет', castle: 'Замок', white: 'Белая цитадель' }
+export const CASTLES = { none: 'Нет', castle: 'Замок с башнями', ring: 'Круглый донжон', burg: 'Горный бург', rampart: 'Бастионы', spire: 'Замок шпилей', white: 'Белая цитадель' }
+/** Разные крепости: место в городе у них одно, облик и двор свои. */
+export const CASTLE_KINDS = ['castle', 'ring', 'burg', 'rampart', 'spire']
 
 export const PLACES = {
   cathedral: 'Храм', townhall: 'Ратуша', market: 'Крытый рынок', belltower: 'Часовая башня', palace: 'Дворец', bank: 'Банк', academy: 'Академия', fort: 'Казармы',
-  arena: 'Арена', factory: 'Мастерские', warehouse: 'Склады', shipyard: 'Верфь', lighthouse: 'Маяк', longhouse: 'Длинный дом', darktower: 'Башня мага', castle: 'Замок', whitecitadel: 'Белая цитадель'
+  arena: 'Арена', factory: 'Мастерские', warehouse: 'Склады', shipyard: 'Верфь', lighthouse: 'Маяк', longhouse: 'Длинный дом', darktower: 'Башня мага', castle: 'Замок', ring: 'Круглый донжон', burg: 'Горный бург', rampart: 'Бастионы', spire: 'Замок шпилей', whitecitadel: 'Белая цитадель',
+  worldtree: 'Исполинская ива', skytower: 'Великая башня', greatdome: 'Великий купол', ziggurat: 'Висячие сады', pagoda: 'Девять ярусов', kinghall: 'Врата предков', starspire: 'Звёздный шпиль', meadhall: 'Чертог героев', clockwork: 'Великие часы'
 }
+/** Чудо города: одна огромная постройка посередине. У каждой культуры своё, но можно выбрать любое. */
+export const WONDER_KINDS = ['worldtree', 'skytower', 'greatdome', 'ziggurat', 'pagoda', 'kinghall', 'starspire', 'meadhall', 'clockwork']
+export const WONDERS = { none: 'Нет', auto: 'По культуре', ...Object.fromEntries(WONDER_KINDS.map((k) => [k, PLACES[k]])) }
+const OWN_WONDER = {
+  worldtree: 'elf grove yew thatch', skytower: 'empire shore harbor gloom', greatdome: 'church south tuscan hacienda league', ziggurat: 'desert adobe windtower redclay', pagoda: 'dragon paper islands cloud',
+  kinghall: 'dwarf forge', starspire: 'night', meadhall: 'norse fjord terem oak', clockwork: 'gnome alpine'
+}
+export const wonderOf = (o) => (o.wonder === 'auto' ? WONDER_KINDS.find((k) => OWN_WONDER[k].split(' ').includes(o.culture)) ?? 'skytower' : WONDER_KINDS.includes(o.wonder) ? o.wonder : null)
 export const EXTRA = ['market', 'belltower', 'palace', 'bank', 'academy', 'fort', 'arena', 'factory', 'warehouse', 'shipyard', 'lighthouse', 'darktower']
+
+/** За городской стеной: промыслы и дворы, которые кормят город */
+export const OUTSIDE = {
+  farm: 'Хутора', barn: 'Амбары', cowshed: 'Коровники', pigsty: 'Свинарники', granary: 'Житницы', mill: 'Ветряная мельница', watermill: 'Водяная мельница', inn: 'Постоялый двор', smithy: 'Кузница',
+  sawmill: 'Лесопилка', mine: 'Рудник', quarry: 'Каменоломня', tannery: 'Кожевня', graveyard: 'Кладбище'
+}
+/** Имя одного здания на плане */
+export const OUTSIDE_ONE = { ...OUTSIDE, farm: 'Хутор', barn: 'Амбар', cowshed: 'Коровник', pigsty: 'Свинарник', granary: 'Житница' }
 
 export const ROOFS = { '': 'По культуре', 'щипцовая': 'Двускатная', 'крутая щипцовая': 'Крутая', 'вальмовая': 'Вальмовая', 'шатровая': 'Шатровая', 'плоская': 'Плоская', 'изогнутая': 'Изогнутая' }
 export const ROOF_MATS = { '': 'По культуре', 'черепица': 'Черепица', 'сланец': 'Сланец', 'гонт': 'Гонт', 'солома': 'Солома', 'дёрн': 'Дёрн', 'медь': 'Медь' }
 export const WALL_MATS = { '': 'По культуре', 'фахверк, штукатурка': 'Фахверк', 'штукатурка': 'Штукатурка', 'кирпич': 'Кирпич', 'камень': 'Камень', 'бревна': 'Брёвна', 'доски': 'Доски', 'глина': 'Глина' }
 
 export const DEFAULTS = {
-  name: '', seed: '', culture: 'empire', size: 'city', houses: 420, form: 'blob', streets: 'rings', stretch: 1.3, axis: 20, roads: 3, water: 'none', land: 'plain', forest: 0.15,
-  lots: 'row', walls: 'auto', castle: 'none', temple: true, hall: true, extra: ['market', 'belltower'],
-  roof: '', roofMat: '', wallMat: '', roofColor: '', wallColor: '', folk: ''
+  name: '', seed: '', culture: 'empire', size: 'city', houses: 420, form: 'blob', streets: 'rings', stretch: 1.3, axis: 20, roads: 3, water: 'none', land: 'plain', forest: 0.24, around: 'mid',
+  lots: 'row', walls: 'auto', castle: 'none', wonder: 'none', temple: true, hall: true, extra: ['market', 'belltower'], outside: ['farm', 'barn', 'cowshed', 'pigsty', 'mill', 'inn', 'smithy', 'graveyard'],
+  hand: null, roof: '', roofMat: '', wallMat: '', roofColor: '', wallColor: '', folk: ''
 }
 
 const PARTS = {
@@ -98,7 +119,8 @@ export function randomOptions(size, seed) {
   const extra = EXTRA.filter((k) => r() < (big ? 0.38 : 0.14) && (water !== 'none' || !['shipyard', 'lighthouse'].includes(k)))
   return {
     ...DEFAULTS, seed: String(seed), culture, size, houses: Math.round(SIZES[size].houses * (0.8 + r() * 0.45)), form: pick(Object.keys(FORMS)), streets,
-    stretch: +(1 + r() * 0.9).toFixed(2), axis: Math.round(r() * 180 - 90), roads: 2 + Math.floor(r() * 3), water, land, forest: +(r() * 0.4).toFixed(2),
-    lots: pick(['row', 'row', 'court', 'yards']), walls: pick(['auto', 'auto', 'none', 'high']), castle: big && r() < 0.5 ? 'castle' : 'none', extra: extra.slice(0, big ? 7 : 2)
+    stretch: +(1 + r() * 0.9).toFixed(2), axis: Math.round(r() * 180 - 90), roads: 2 + Math.floor(r() * 3), water, land, forest: +(0.06 + r() * 0.42).toFixed(2),
+    lots: pick(['row', 'row', 'court', 'yards']), walls: pick(['auto', 'auto', 'none', 'high']), castle: big && r() < 0.5 ? pick(land === 'rocky' ? ['burg', 'burg', 'spire', 'ring', 'castle'] : CASTLE_KINDS) : 'none', wonder: big && r() < 0.6 ? 'auto' : 'none', extra: extra.slice(0, big ? 7 : 2),
+    outside: Object.keys(OUTSIDE).filter((k) => (k === 'mine' || k === 'quarry' ? land === 'rocky' : k === 'watermill' ? water === 'river' : k === 'tannery' ? big : k === 'farm' || r() < 0.65))
   }
 }

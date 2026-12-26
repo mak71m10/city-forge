@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf8"><title>Примерочная</title><style>body{margin:0;overflow:hidden}</style><script type="module">
+// Примерочная: жители в ряд в разных позах, чтобы разглядеть одежду. ?acts=sit,eat&role=woman&seed=1&view=3,1.4,3
+import * as T from 'three'
+import { createCitizens, wardrobe, placeProps, Cloth } from '/src/engine/city3d.js'
+const q = new URLSearchParams(location.search), acts = (q.get('acts') ?? 'sit,eat,pray,walk,stand,dance,wash').split(','), roles = (q.get('role') ?? 'woman,man').split(','), seed = +(q.get('seed') ?? 1)
+const gl = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }), scene = new T.Scene(), cam = new T.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 100)
+gl.setSize(innerWidth, innerHeight); document.body.append(gl.domElement); scene.background = new T.Color('#b9c4bd')
+const sun = new T.DirectionalLight('#fff1d8', 2.6); sun.position.set(3, 6, 4); scene.add(sun, new T.HemisphereLight('#cfe0ee', '#8a7a5c', 1.5))
+scene.add(new T.Mesh(new T.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: '#8d8a78' })))
+const dress = wardrobe('', q.get('style') ?? 'garef'), folk = createCitizens(scene, 60), list = [], wood = new T.MeshStandardMaterial({ vertexColors: true })
+const race = { id: 'humans', name: 'Люди', h: 1, w: 1, skin: ['#e8c4a8'], ...JSON.parse(q.get('race') ?? '{}') }, R = roles.length
+acts.forEach((act, i) => roles.forEach((role, j) => {
+  const s = Math.imul(i * R + j + seed * 100, 2654435761) >>> 0, x = (i - (acts.length - 1) / 2) * 1.9, z = -j * 2.4
+  const look = dress({ race, role, skin: '#e3bd9f', hair: ['#5a3a22', '#c9a35c', '#8a4a26', '#2e241e'][(i + j) % 4], cloth: ['#7a2f2a', '#3f5a72', '#5d6b3c', '#8a6a3a', '#5a4266'][(i * 2 + j) % 5], legs: '#4a4036', skirt: role === 'woman' ? '#777' : null, seed: s })
+  const moving = act === 'walk', a = +(q.get('a') ?? 0)
+  list.push({ key: {}, act: moving || act === 'stand' ? undefined : act, fine: q.get('lod') !== '0', talking: false, torch: false, lift: 0, look, x, y: 0, z, a, scale: role === 'child' ? 0.62 : 1, moving, ph: 0 })
+  const g = placeProps(act); if (g) { const m = new T.Mesh(g, wood); m.position.set(x, 0, z); m.rotation.y = a; g.computeVertexNormals(); scene.add(m) }
+}))
+const [vx, vy, vz] = (q.get('view') ?? '2.5,2.2,8').split(',').map(Number), [tx, ty, tz] = (q.get('to') ?? '0,0.7,-1').split(',').map(Number)
+cam.position.set(vx, vy, vz); cam.lookAt(tx, ty, tz)
+let t = 0; window.Cloth = Cloth
+window.cost = 0
+window.tick = (n = 1) => { for (let i = 0; i < n; i++) { t += 1 / 60; for (const p of list) if (p.moving) p.ph += 1 / 60 * 5.2; const a = performance.now(); folk.show(list, t); window.cost = window.cost * 0.95 + (performance.now() - a) * 0.05 } gl.render(scene, cam) }
+window.look = (x, y, z, a, b, c) => { cam.position.set(x, y, z); cam.lookAt(a, b, c); gl.render(scene, cam) }
+window.go = async (n = 200) => { for (let i = 0; i < 60; i++) { tick(1); await new Promise((r) => setTimeout(r, 40)) } tick(n); return cost.toFixed(2) + ' мс на ' + list.length }
+setInterval(() => tick(1), 33)
+</script>

@@ -21,7 +21,7 @@ const run = (label, o) => {
   c.scene.droof = 0
   const text = JSON.stringify(c), B = c.buildings.map((b) => pairs(b.slice(2))), cells = new Map(); let cross = 0
   B.forEach((r, i) => { const x = Math.floor(r[0][0] / 60), y = Math.floor(r[0][1] / 60); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const j of cells.get(`${x + a},${y + b}`) ?? []) if (sat(r, B[j])) cross++; const k = `${x},${y}`; cells.has(k) ? cells.get(k).push(i) : cells.set(k, [i]) })
-  const want = o.houses ?? DEFAULTS.houses, ok = c.buildings.length > want * 0.55 && c.buildings.length < want * 1.6 && cross <= 2 && !/null/.test(text)
+  const want = o.houses ?? DEFAULTS.houses, ok = c.buildings.length > want * 0.55 && c.buildings.length < want * 1.6 && cross <= 2 && !/null/.test(text) && c.born.length === c.buildings.length && c.floors.length === c.buildings.length && c.story.length > 5
   if (!ok) bad++
   if (!ok || process.argv.includes('-v')) console.log(ok ? 'ок ' : 'НЕТ', label, `домов ${c.buildings.length} из ${want}, пересечений ${cross}, мест ${c.landmarks.length}, ворот ${c.scene.gates.length}, ${ms.toFixed(0)} мс`)
 }

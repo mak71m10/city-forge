@@ -25,24 +25,27 @@
 </header>
 <main data-view="both">
   <aside id="side"></aside>
+  <nav class="tools" role="group" aria-label="Инструменты"></nav>
   <section id="plan">
     <svg id="sheet" tabindex="0" aria-label="План города"></svg>
-    <div class="tools" role="group" aria-label="Инструменты"></div>
-    <div id="card" hidden></div>
     <p id="tip"></p>
-    <div class="zoom"><button data-z="1.3">+</button><button data-z="0.77">−</button><button data-z="0">Весь</button></div>
+    <div class="zoom"><select id="look" aria-label="Вид карты"></select><button data-z="1.3">+</button><button data-z="0.77">−</button><button data-z="0">Весь</button></div>
   </section>
   <section id="city">
     <div id="stage"></div>
     <div class="bar">
-      <button data-m="walk">Прогулка</button><button data-m="tour">Облёт</button><button data-m="labels" class="on">Подписи</button>
+      <div class="seg" id="modes" role="group" aria-label="Камера"><button data-m="orbit" class="on">Вокруг</button><button data-m="fly">Свободно</button><button data-m="walk">Пешком</button></div><button data-m="tour">Облёт</button><button data-m="labels" class="on">Подписи</button>
       <label>Время <input id="hour" type="range" min="0" max="23.9" step="0.1" value="13"><output id="clock">13:00</output></label>
       <select id="weather" aria-label="Погода"></select>
     </div>
     <div id="stick" hidden><i></i></div>
     <button id="fresh" hidden>Обновить 3D</button>
     <p id="who" hidden></p>
+    <div id="cry" aria-live="off"><b></b><span></span></div>
   </section>
+  <div id="story" aria-label="Как вырос город"></div>
+  <div id="card" hidden></div>
+  <dialog id="home"></dialog>
   <div id="busy"><span>Строю город</span></div>
 </main>
 <script type="module" src="/src/main.js"></script>

@@ -1,111 +1,118 @@
 // Настройки → город. Город хранится одним объектом: его рисует план, строит 3D и сохраняет файл.
-import { layout, KINDS } from '../engine/layouts.js'
-import { CULTURES, PLACES, QUARTERS, WET_QUARTERS, rng, townName } from './options.js'
+import { planCity, cuts, inside } from './planner.js'
+import { CASTLE_KINDS, CULTURES, OUTSIDE_ONE, PLACES, QUARTERS, WET_QUARTERS, rng, townName } from './options.js'
 
+export { inside }
 export const W = 2048
-const area = (r) => Math.abs(r.reduce((s, [x, y], i) => { const [u, v] = r[(i + 1) % r.length]; return s + x * v - u * y }, 0) / 2)
+const { PI, cos, sin, hypot, atan2, max, min, round } = Math
 export const mid = (r) => { let x = 0, y = 0; for (const p of r) (x += p[0]), (y += p[1]); return [x / r.length, y / r.length] }
-export const inside = ([x, y], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [a, b] = r[i], [u, v] = r[j]; if (b > y !== v > y && x < ((u - a) * (y - b)) / (v - b) + a) c = !c } return c }
-const near = (p, ring) => Math.min(...ring.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])))
 export const pairs = (flat) => { const r = []; for (let i = 0; i + 1 < flat.length; i += 2) r.push([flat[i], flat[i + 1]]); return r }
-
 const WALL_RANK = { wall: 1, high: 3, huge: 4 }
 
 export function makeCity(input) {
-  const o = { ...input }, seed = o.seed || 'город'
-  const r = rng('name' + seed + o.culture)
-  const name = o.name?.trim() || townName(o.culture, r)
-  const village = o.houses < 60 && o.walls === 'auto' || o.houses < 30
-  // ей нужен город вокруг: в маленьком поселении встаёт обычный замок
-  const white = o.castle === 'white' && o.houses >= 250
-  if (o.castle === 'white' && !white) o.castle = 'castle'
-  // цитадель стоит в самой середине на своей площади, поэтому улицы вокруг неё — кольцами
-  const keepR = white ? Math.max(38, Math.min(75, 24 + Math.sqrt(o.houses) * 1.5)) : 0
-  const streets = white ? 'rings' : o.streets
-  const walls = o.walls === 'none' ? 0 : o.walls === 'auto' ? Number(o.houses >= 110) : 1
-  KINDS.clear()
-  const marks = []
-  const mark = (kind, rule) => { const n = PLACES[kind]; KINDS.set(n, kind === 'townhall' ? 'hall' : kind); marks.push([n, kind, rule]) }
-  if (o.temple) mark('cathedral', 'temple')
-  if (o.hall && !village) mark('townhall', 'plaza')
-  if (o.castle === 'castle' && !village) mark('castle', 'citadel')
-  const RULE = { shipyard: 'water', lighthouse: 'shore', warehouse: 'gate', fort: 'edge', darktower: 'edge', arena: 'edge', bank: 'center', palace: 'center' }
-  if (!village) for (const k of o.extra) mark(k, RULE[k] ?? 'any')
-
-  const quarters = [...QUARTERS].sort((a, b) => rng(seed + a)() - rng(seed + b)()).slice(0, o.houses > 700 ? 8 : o.houses > 250 ? 6 : o.houses > 90 ? 4 : 1)
-  const wet = o.water !== 'none'
-  const grow = {
-    type: village ? 'village' : o.water === 'sea' ? 'port' : o.water === 'river' ? 'river' : o.land === 'rocky' ? 'hill' : 'cross',
-    houses: o.houses, seed, form: o.form, formSeed: seed, pattern: streets, lots: o.lots, stretch: +o.stretch, axis: +o.axis, roads: +o.roads, walls, water: 20, minHouses: village ? Math.round(o.houses * 0.8) : undefined, keep: white ? keepR * 2 + 26 : undefined,
-    outside: walls ? 0.14 : 0.1, layout: village ? (wet ? 'fishing' : { rings: 'round', bends: 'cluster', grid: 'street', terrace: 'terrace', shore: 'street', canal: 'street' }[streets]) : undefined
-  }
-  const src = layout({ slug: 'g' + seed, style: o.culture, grow, landmarks: marks, districts: quarters, gen: { citadel: Number(o.castle === 'castle' && !village), walls, temple: Number(o.temple) } })
-  return toCity(src, { o: { ...o, seed, name }, name, wet, keepR, walls, quarters })
+  const o = { ...input, seed: input.seed || 'город', outside: input.outside ?? [] }
+  o.name = o.name?.trim() || townName(o.culture, rng('name' + o.seed + o.culture))
+  // цитадели нужен город вокруг: в маленьком поселении встаёт обычный замок
+  if (o.castle === 'white' && o.houses < 250) o.castle = 'castle'
+  return toCity(planCity(o), o)
 }
 
-function toCity(J, { o, name, wet, keepR, walls: walled, quarters }) {
-  const f = (id) => J.features.find((x) => x.id === id), flip = (r) => r.map(([x, y]) => [x, -y])
-  const polys = (id) => (f(id)?.coordinates ?? []).map((p) => flip(p[0])), geoms = (id) => f(id)?.geometries ?? []
-  const vals = f('values'), town = f('town')
-  // ратуша и храм нужны планировщику для площади; если их не просили, участки остаются пустыми
-  const drop = new Set((town?.sites ?? []).filter((q) => (q.kind === 'cathedral' && !o.temple) || (q.kind === 'townhall' && !o.hall)).map((q) => q.b))
-  const raw = [...polys('buildings').map((r) => ({ r, special: 0 })), ...polys('prisms').map((r) => ({ r, special: 1 }))]
-  const index = new Map(), all = []
-  raw.forEach((b, i) => { if (!drop.has(i)) { index.set(i, all.length); all.push(b) } })
-  if (keepR) all.push({ r: Array.from({ length: 16 }, (_, i) => [keepR * Math.cos((i * Math.PI) / 8), keepR * Math.sin((i * Math.PI) / 8)]), special: 1 })
+/** Кварталы: старый город вокруг рынка и доли между дорогами. Имя даёт то, что рядом. */
+function quarters(C, o) {
+  const N = o.houses, [cx, cy] = C.c0, reachOf = (a) => { const d = [cos(a) * 1e4 + cx, sin(a) * 1e4 + cy]; let t = 1; C.ring.forEach((p, i) => { const k = cuts([cx, cy], d, p, C.ring[(i + 1) % C.ring.length]); if (k !== null) t = min(t, k) }); return t * 1e4 }
+  const arc = (a, b, k) => { const n = max(2, Math.ceil((b - a) / 0.16)); return Array.from({ length: n + 1 }, (_, i) => { const t = a + ((b - a) * i) / n, d = reachOf(t) * k; return [cx + cos(t) * d, cy + sin(t) * d] }) }
+  if (N < 90) return [{ name: N < 60 ? '' : 'Слобода', ring: arc(0, 2 * PI - 0.16, 0.97), why: '' }]
+  const want = N > 700 ? 7 : N > 250 ? 5 : 3, norm = (a) => (a + 4 * PI) % (2 * PI)
+  let cut = C.roads.map((s) => { const p = s.r.find((q) => hypot(q[0] - cx, q[1] - cy) > C.R * 0.6) ?? s.r.at(-1); return norm(atan2(p[1] - cy, p[0] - cx)) }).sort((a, b) => a - b).filter((a, i, l) => !i || a - l[i - 1] > 0.35)
+  if (!cut.length) cut = [0]
+  while (cut.length < want) { let b = 0, g = 0; cut.forEach((a, i) => { const d = (cut[(i + 1) % cut.length] - a + 2 * PI) % (2 * PI) || 2 * PI; if (d > g) (g = d), (b = i) }); cut.splice(b + 1, 0, norm(cut[b] + g / 2)); cut.sort((a, b2) => a - b2) }
+  const list = [{ name: 'Старый город', ring: arc(0, 2 * PI - 0.16, 0.42), why: 'Самые первые дома, вокруг рынка.' }]
+  cut.forEach((a, i) => { let b = cut[(i + 1) % cut.length]; if (b <= a) b += 2 * PI; list.push({ ring: [...arc(a, b, 0.975), ...arc(a, b, 0.425).reverse()] }) })
+  const near = (q, kind) => C.sites.some((s) => s.kind === kind && inside([s.x, s.y], q.ring)), used = new Set(['Старый город'])
+  const give = (q, name, why) => { if (q.name || used.has(name)) return; used.add(name); q.name = name; q.why = why }
+  const wetness = (q) => q.ring.filter((p) => C.wet(p) < 26).length / q.ring.length, mids = (q) => mid(q.ring)
+  for (const q of list.slice(1)) if (near(q, 'castle') || near(q, 'palace')) give(q, 'Верхний город', 'Рядом с замком селится знать и те, кто ей служит.')
+  if (C.river || C.shore) { const l = list.slice(1).filter((q) => !q.name).sort((a, b) => wetness(b) - wetness(a)); WET_QUARTERS.forEach((n, i) => { if (l[i] && wetness(l[i]) > 0.12) give(l[i], n, 'У воды: рыбаки, грузчики и склады.') }) }
+  if (C.flow || C.slope) { const l = list.slice(1).filter((q) => !q.name).sort((a, b) => { const f = (q) => { const [x, y] = mids(q); return C.flow ? x * C.flow[0] + y * C.flow[1] : -C.rise([x, y]) }; return f(b) - f(a) }); if (l[0]) give(l[0], 'Кожевники', 'Ниже всех по течению и ветру: запах уходит из города.') }
+  for (const q of list.slice(1)) { if (near(q, 'cathedral')) give(q, 'Храмовый', 'Дома вокруг храма: певчие, писцы, паломники.'); if (near(q, 'fort')) give(q, 'Казарменный', 'Здесь стоит стража.'); if (near(q, 'academy')) give(q, 'Школьный', 'Рядом академия, комнаты сдают ученикам.'); if (near(q, 'bank')) give(q, 'Монетный', 'Рядом банк, живут менялы.') }
+  const main = C.gates.find((g) => g.main); if (main) { const q = list.slice(1).filter((x) => !x.name).sort((a, b) => hypot(mids(a)[0] - main.p[0], mids(a)[1] - main.p[1]) - hypot(mids(b)[0] - main.p[0], mids(b)[1] - main.p[1]))[0]; if (q) give(q, 'Торговый', 'У главных ворот: сюда сворачивают обозы.') }
+  const rest = QUARTERS.filter((n) => !used.has(n)), r = rng('q' + o.seed), WHY = { 'Ремесленный': 'Мастера одного дела селятся рядом: так проще держать цену.', 'Гончарный': 'Печам нужно место подальше от рынка.', 'Кузнечный': 'Кузницы держат вместе, чтобы не спалить весь город.', 'Садовый': 'Земля здесь дешевле, поэтому при домах есть сады.', 'Нижний город': 'Дальше от рынка жить дешевле.' }
+  for (const q of list) if (!q.name) give(q, rest.splice(Math.floor(r() * rest.length), 1)[0] ?? 'Слобода', ''), (q.why ||= WHY[q.name] ?? 'Живут те, кому хватило места между дорогами.')
+  return list
+}
 
+function toCity(C, o) {
+  const dist = quarters(C, o), wide = max(18, C.R * 0.12)
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9
-  const take = (r) => { for (const [x, y] of r) (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (y0 = Math.min(y0, y)), (y1 = Math.max(y1, y)) }
-  all.forEach((b) => take(b.r))
-  geoms('walls').forEach((g) => take(flip(g.coordinates[0])))
-  const c0 = [(x0 + x1) / 2, (y0 + y1) / 2], rad = Math.max(x1 - x0, y1 - y0) / 2
-  for (const w of polys('water')) take(w.filter((p) => Math.hypot(p[0] - c0[0], p[1] - c0[1]) < rad * 1.45))
-  const pad = Math.max(60, Math.max(x1 - x0, y1 - y0) * 0.16)
-  x0 -= pad; x1 += pad; y0 -= pad; y1 += pad
-  // кадр не вытягивается в полоску
-  const want = Math.max((y1 - y0) / (x1 - x0), 0.62), grow = (x1 - x0) * want - (y1 - y0)
-  if (grow > 0) (y0 -= grow / 2), (y1 += grow / 2)
-  const wide = (y1 - y0) / 1.15 - (x1 - x0)
-  if (wide > 0) (x0 -= wide / 2), (x1 += wide / 2)
-
-  const s = W / (x1 - x0), H = Math.round((y1 - y0) * s), rd = (v) => Math.round(v * 10) / 10
-  const at = ([x, y]) => [rd((x - x0) * s), rd((y - y0) * s)], P = (r) => r.map(at), fl = (r) => P(r).flat()
-  const line = (g) => ({ r: fl(flip(g.coordinates)), w: rd((g.width ?? 5) * s) })
-  const walls = geoms('walls').map((g) => ({ r: fl(flip(g.coordinates[0])), w: rd((g.width ?? 7) * s) }))
-  const rivers = geoms('rivers').map(line), water = polys('water').map(fl)
-  const dist = geoms('districts').map((g) => P(flip(g.coordinates[0]))).sort((a, b) => area(b) - area(a))
-  const wets = [...water, ...rivers.map((q) => q.r)].map(pairs)
-  const names = [...quarters], sea = [...WET_QUARTERS]
-  const order = new Map([...dist].sort((a, b) => wets.length ? Math.min(...wets.map((w) => near(mid(a), w))) - Math.min(...wets.map((w) => near(mid(b), w))) : 0).map((q, i) => [q, i]))
-  const districts = dist.map((q) => { const [x, y] = mid(q); return { name: wet && dist.length > 3 && order.get(q) === 0 ? sea[0] : names.shift() ?? 'Слобода', x: rd(x), y: rd(y) } })
-
-  const buildings = all.map((b) => { const r = P(b.r), c = mid(r); return [dist.findIndex((q) => inside(c, q)), b.special, ...r.slice(0, near(r[0], [r.at(-1)]) < 0.2 ? -1 : undefined).flat()] })
-  const landmarks = [], sites = []
-  for (const q of town?.sites ?? []) {
-    if (!index.has(q.b)) continue
-    const b = index.get(q.b), [x, y] = at(flip([q.p])[0]), kind = q.kind === 'landmark' ? KINDS.get(q.name) ?? 'hall' : q.kind
-    const n = q.name || PLACES[kind] || ''
-    sites.push({ kind, name: n, b, r: fl(flip(q.r)), x, y, fx: q.front[0], fy: -q.front[1], L: rd(q.L * s), W: rd(q.W * s) })
-    landmarks.push({ b, name: n })
+  const take = (r) => { for (const [x, y] of r) (x0 = min(x0, x)), (x1 = max(x1, x)), (y0 = min(y0, y)), (y1 = max(y1, y)) }
+  C.homes.forEach((h) => take(h.r)); C.sites.forEach((s) => take(s.r)); C.fields.forEach(take); C.planks.forEach((q) => take(q.r)); if (C.wall) take(C.wall)
+  x0 -= wide; x1 += wide; y0 -= wide; y1 += wide
+  const wish = max((y1 - y0) / (x1 - x0), 0.62), gy = (x1 - x0) * wish - (y1 - y0)
+  if (gy > 0) (y0 -= gy / 2), (y1 += gy / 2)
+  const gx = (y1 - y0) / 1.15 - (x1 - x0)
+  if (gx > 0) (x0 -= gx / 2), (x1 += gx / 2)
+  const s = W / (x1 - x0), H = round((y1 - y0) * s), rd = (v) => round(v * 10) / 10
+  const at = ([x, y]) => [rd((x - x0) * s), rd((y - y0) * s)], fl = (r) => r.map(at).flat(), line = (q) => ({ r: fl(q.r), w: rd(q.w * s) })
+  // дороги уходят далеко за лист: в объёме они не обрываются у края карты
+  const margin = max(350, max(x1 - x0, y1 - y0) * 0.6) * 1.12, far = hypot(x1 - x0, y1 - y0)
+  for (const q of C.roads) { const r = q.r, a0 = r.at(-3) ?? r[0], b = r.at(-1); let a = atan2(b[1] - a0[1], b[0] - a0[0]), p = b, i = 0; const out = atan2(b[1], b[0]); while (i++ < 200 && min(p[0] - x0, x1 - p[0], p[1] - y0, y1 - p[1]) > -margin && hypot(p[0], p[1]) < far * 2.2) { a += (out - a - 2 * PI * round((out - a) / (2 * PI))) * 0.12 + sin(i / 5) * 0.05; const n = [p[0] + cos(a) * 18, p[1] + sin(a) * 18]; if (C.wet(n) < 6) break; r.push(n); p = n } }
+  const born = (q) => (q.kind === 'main' ? 1 : q.kind === 'square' ? 2 : q.born ?? (q.kind === 'lane' ? 3 : q.t < 0.42 ? 4 : 5))
+  const roads = [], bridges = []
+  for (const q of C.streets) {
+    // над водой дорога становится мостом
+    let run = [], over = null
+    const flush = () => { if (run.length > 1) roads.push({ ...line({ r: run, w: q.w }), kind: q.kind, born: born(q), ...(q.why ? { why: q.why } : {}) }); run = [] }
+    q.r.forEach((p, i) => {
+      if (!i) return void run.push(p)
+      const a = q.r[i - 1], l = hypot(p[0] - a[0], p[1] - a[1]), n = max(1, Math.ceil(l / 1.5))
+      for (let k = 1; k <= n; k++) {
+        const t = k / n, m = [a[0] + (p[0] - a[0]) * t, a[1] + (p[1] - a[1]) * t], d = C.wet(m)
+        if (over === null && d < 1.6) { over = run.at(-1); if (hypot(over[0] - m[0], over[1] - m[1]) > 3) { const k0 = max(0, (k - 2) / n); over = [a[0] + (p[0] - a[0]) * k0, a[1] + (p[1] - a[1]) * k0]; run.push(over) } flush() }
+        else if (over !== null && d >= 1.6) { bridges.push({ ...line({ r: [over, m], w: max(4, q.w) }), born: q.kind === 'main' ? 2 : born(q) }); over = null; run.push(m) }
+      }
+      if (over === null) run.push(p)
+    })
+    flush()
   }
-  if (keepR) {
-    const b = all.length - 1, [x, y] = at([0, 0])
-    sites.push({ kind: 'whitecitadel', name: PLACES.whitecitadel, b, r: buildings[b].slice(2), x, y, fx: 0, fy: 1, L: rd(keepR * 2 * s), W: rd(keepR * 2 * s) })
-    landmarks.push({ b, name: PLACES.whitecitadel })
+  const dists = dist.map((q) => q.ring), buildings = [], birth = [], sites = [], landmarks = []
+  const put = (r, special, b) => { const c = mid(r); buildings.push([dists.findIndex((q, i) => i && inside(c, q)) >= 0 ? dists.findIndex((q, i) => i && inside(c, q)) : inside(c, dists[0]) ? 0 : -1, special, ...fl(r)]); birth.push(b) }
+  for (const h of C.homes) put(h.r, 0, h.born)
+  for (const q of C.sites) {
+    const kind = q.kind === 'castle' && CASTLE_KINDS.includes(o.castle) ? o.castle : q.kind, name = PLACES[kind] ?? OUTSIDE_ONE[kind], [x, y] = at([q.x, q.y])
+    put(q.r, 1, q.born)
+    const b = buildings.length - 1, fx = -sin(q.a), fy = cos(q.a)
+    sites.push({ kind, name, b, r: fl(q.r), x, y, fx: +fx.toFixed(4), fy: +fy.toFixed(4), L: rd(q.L * s), W: rd(q.W * s), why: q.why }); landmarks.push({ b, name })
   }
+  if (C.keep) {
+    const k = C.keep.r, r = Array.from({ length: 16 }, (_, i) => [k * cos((i * PI) / 8), k * sin((i * PI) / 8)]), [x, y] = at([0, 0]), l = hypot(...C.M) || 1
+    put(r, 1, 3)
+    const b = buildings.length - 1
+    sites.push({ kind: 'whitecitadel', name: PLACES.whitecitadel, b, r: fl(r), x, y, fx: 0, fy: 1, L: rd(k * 2 * s), W: rd(k * 2 * s), why: 'В самой середине: город рос вокруг неё, а не наоборот.' }); landmarks.push({ b, name: PLACES.whitecitadel })
+  }
+  const big = 9000, castle = C.sites.find((q) => q.kind === 'castle')
   return {
-    format: 'city-forge', version: 1, name, options: { ...o, name: undefined }, w: W, h: H, districts, buildings, landmarks,
+    format: 'city-forge', version: 2, name: o.name, options: { ...o, name: undefined, hand: o.hand ?? undefined }, w: W, h: H, districts: dist.map((q) => { const [x, y] = at(q === dist[0] && dist.length > 1 ? C.c0 : mid(q.ring)); return { name: q.name, why: q.why, x, y } }), buildings, born: birth, floors: storeys(o, buildings, birth, sites, at(C.c0), C.R * s), ids: buildings.map((_, i) => i), landmarks, story: C.story, notes: C.notes,
+    // опоры планировки: их можно перетащить, и город вырастет заново вокруг них
+    seedPlan: { x0, y0, s, R: +C.R.toFixed(1), market: at(C.M), ...(C.river ? { river: C.river.nodes.map(at) } : {}), roads: C.roads.map((q) => at(q.r.find((p) => hypot(p[0], p[1]) > C.R * 1.35) ?? q.r.at(-1))), ...(castle ? { castle: at([castle.x, castle.y]) } : {}) },
     scene: {
       s: +s.toFixed(4), metric: true, style: o.culture, forest: +o.forest, ...(o.land === 'hills' ? { hills: 1 } : o.land === 'rocky' ? { rocky: 1 } : {}),
-      ...(WALL_RANK[o.walls] ? { grand: WALL_RANK[o.walls] } : {}), dense: 1, scale: town?.scale ?? (o.houses < 60 ? 'village' : 'city'), lots: o.lots, pattern: town?.pattern ?? o.streets,
-      tower: vals.towerRadius ?? 6, droof: districts.map(() => null), citadel: walls.length > (town?.walls ?? walled) ? walls.length - 1 : -1,
-      dist: dist.map((q) => q.flat()), water, fields: polys('fields').map(fl), greens: polys('greens').map(fl), squares: keepR ? [] : polys('squares').map(fl),
-      walls, roads: geoms('roads').map(line), rivers, planks: geoms('planks').map(line), bridges: geoms('bridges').map(line),
-      outline: town ? fl(flip(town.outline)) : undefined,
-      gates: (town?.gates ?? []).map((g) => { const [x, y] = at(flip([g.p])[0]); return { x, y, dx: g.dir[0], dy: -g.dir[1], w: rd(g.w * s), main: g.main } }),
-      sites, earth: fl(flip(f('earth').coordinates[0]))
+      ...(WALL_RANK[o.walls] ? { grand: WALL_RANK[o.walls] } : {}), dense: 1, scale: o.houses < 60 ? 'village' : 'city', lots: o.lots, pattern: o.streets,
+      tower: 4.5, droof: dist.map(() => null), citadel: -1,
+      dist: dists.map(fl), water: C.waters.map(fl), fields: C.fields.map(fl), greens: C.greens.map((q) => fl(q.r)), greenBorn: C.greens.map((q) => C.homes.reduce((b, h) => { const d = hypot(h.r[0][0] - q.r[0][0], h.r[0][1] - q.r[0][1]); return d < b[0] ? [d, h.born] : b }, [1e9, 5])[1]), squares: C.keep && !C.market.length ? [] : [fl(C.market)],
+      walls: C.wall ? [{ r: fl([...C.wall, C.wall[0]]), w: rd(6 * s) }] : [], roads, rivers: C.rivers.map(line), planks: C.planks.map(line), bridges,
+      outline: C.wall ? fl(C.wall) : undefined,
+      gates: C.gates.map((g) => { const [x, y] = at(g.p); return { x, y, dx: +cos(g.e - PI / 2).toFixed(4) * (cos(g.e - PI / 2 - g.a) < 0 ? -1 : 1), dy: +sin(g.e - PI / 2).toFixed(4) * (cos(g.e - PI / 2 - g.a) < 0 ? -1 : 1), w: rd(g.w * s), main: g.main } }),
+      sites, earth: fl([[-big, -big], [big, -big], [big, big], [-big, big], [-big, -big]])
     }
   }
+}
+
+/** Этажи: у рынка земля дорогая и дома тянутся вверх, на окраине и в деревне хватает одного-двух. */
+const LOW = new Set(['norse', 'fjord', 'thatch', 'adobe', 'redclay', 'desert', 'grove', 'paper', 'yew'])
+const TALL = { worldtree: 3, skytower: 9, greatdome: 2, ziggurat: 5, pagoda: 9, kinghall: 4, starspire: 8, meadhall: 2, clockwork: 7, castle: 4, ring: 5, burg: 4, rampart: 2, spire: 6, whitecitadel: 6, palace: 3, townhall: 3, cathedral: 1, academy: 3, bank: 3, fort: 2, darktower: 6, belltower: 5, lighthouse: 5, inn: 2, farm: 1, barn: 1, cowshed: 1, pigsty: 1, granary: 2, mill: 3, watermill: 2, smithy: 1, sawmill: 1, tannery: 1, mine: 1, warehouse: 2, market: 1, arena: 2, factory: 2, shipyard: 1, longhouse: 1 }
+function storeys(o, list, born, sites, [cx, cy], R) {
+  const r = rng('floors' + o.seed), top = o.houses < 60 ? 1.7 : o.houses < 250 ? 2.6 : o.houses < 900 ? 3.4 : 4.3, low = LOW.has(o.culture) ? 1 : 0, kind = new Map(sites.map((q) => [q.b, q.kind]))
+  return list.map((b, i) => { const k = kind.get(i); if (k) return TALL[k] ?? 2; const [x, y] = mid(pairs(b.slice(2))), far = min(1, hypot(x - cx, y - cy) / R); return max(1, min(5, round(top - low - far * (top - 1.5) * 0.9 + (r() - 0.5) * 1.3 - (born[i] >= 7 ? 0.8 : 0)))) })
 }
 
 /** Тип поселения для 3D: от него зависят высота стен и людность улиц. */
