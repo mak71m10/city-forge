@@ -99,7 +99,8 @@ side.addEventListener('click', (e) => {
 // ---------- построение ----------
 let worker = null, job = 0
 const wait = (on, t = 'Строю город') => { busy.firstElementChild.textContent = t; busy.classList.toggle('on', on) }
-const paint = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 30)))
+// в закрытой вкладке кадров нет, поэтому дольше 0,3 с их не ждём
+const paint = () => new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok, 30)); setTimeout(ok, 300) })
 async function make() {
   side.classList.remove('open'); wait(true)
   worker?.terminate(); worker = new Worker()
@@ -118,16 +119,17 @@ async function build3d(keep = true) {
   stale = false; $('#fresh').hidden = true
   if (main.dataset.view === 'plan') { stale = true; return wait(false) }
   wait(true, keep ? 'Обновляю 3D' : 'Строю город'); await paint()
+  const t = performance.now()
   try { view.ghost(null); view.build(edit.cityAt(city, step), keep); view.selected = step === null ? sel : null } catch (e) { console.error(e); say('3D не построилось: ' + e.message) }
-  wait(false)
+  took = performance.now() - t; wait(false)
 }
-let timer = 0
+let timer = 0, took = 0
 /** После правки: план сразу, 3D — само, если город небольшой, иначе по кнопке. */
 function changed(plan = true) {
   if (plan) redraw()
   store(); stale = true; clearTimeout(timer)
   if (main.dataset.view === 'plan') return
-  if (city.buildings.length < 700) timer = setTimeout(() => (dragging ? changed(false) : build3d()), 900)
+  if (city.buildings.length < 700) timer = setTimeout(() => (dragging ? changed(false) : build3d()), took > 2000 ? 3500 : 900)
   else $('#fresh').hidden = false
 }
 $('#fresh').onclick = () => build3d()

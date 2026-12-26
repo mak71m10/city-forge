@@ -27,7 +27,7 @@ window.tools = async () => {
   // кварталы
   mode('quarter'); const d0 = JSON.stringify(S().dist); drag([w * 0.5, h * 0.5], [w * 0.5 + 40, h * 0.5 + 20], sheet); ok('граница квартала', d0 !== JSON.stringify(S().dist))
   // дом с призраком
-  mode('house'); n = F.city.buildings.length; fire('pointermove', w * 0.06, h * 0.08, sheet); ok('призрак', !!F.view.city && !!sheet.querySelector('g.hand, .handles, #hands') || sheet.innerHTML.includes('ghost')); fire('pointerdown', w * 0.06, h * 0.08, sheet); fire('pointerup', w * 0.06, h * 0.08, sheet); ok('поставить дом', F.city.buildings.length === n + 1)
+  mode('house'); n = F.city.buildings.length; fire('pointermove', w * 0.06, h * 0.08, sheet); ok('призрак', /#8fe08a|#ff6b4a/.test(sheet.innerHTML)); fire('pointerdown', w * 0.06, h * 0.08, sheet); fire('pointerup', w * 0.06, h * 0.08, sheet); ok('поставить дом', F.city.buildings.length === n + 1)
   // план дома изнутри
   mode('move'); tap(...mid(F.city.buildings[10]), sheet.querySelector('[data-b="10"]')); await wait(100); const open = [...document.querySelectorAll('#card button')].find((b) => /нутри|план/i.test(b.textContent)); open?.click(); await wait(200); ok('дом изнутри', $('#home').open && !!$('#home svg'), $('#home h2')?.textContent); if ($('#home').open) $('#home').close()
   // основа
