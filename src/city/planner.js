@@ -55,30 +55,53 @@ const box = (r) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, y]
 /** Гладкий шум: лёгкие изгибы улиц и неровности склона */
 function noise(r) { const G = Array.from({ length: 1024 }, () => r() * 2 - 1), at = (i, j) => G[((i * 57 + j * 131) % 1024 + 1024) % 1024], f = (t) => t * t * (3 - 2 * t); return (x, y) => { const i = floor(x), j = floor(y), u = f(x - i), v = f(y - j); return lerp(lerp(at(i, j), at(i + 1, j), u), lerp(at(i, j + 1), at(i + 1, j + 1), u), v) } }
 
+/** Русло с карты: изгибы в долях города, рынок на своём берегу, концы уходят за край */
+function realRiver(F, R, d0) {
+  const n = [F.side[0], F.side[1]]
+  // у слияния линия реки загибается в чужое русло: хвост с резким изломом отрезаем
+  const bent = (a, b, c) => abs(wrap(atan2(a[1] - b[1], a[0] - b[0]) - atan2(b[1] - c[1], b[0] - c[0]))) > 0.6
+  F = { ...F, pts: F.pts.slice() }; for (let q = 0; q < 2 && F.pts.length > 7; q++) { const p = F.pts; if (hypot(...p.at(-1)) > 0.8) p.pop(); if (hypot(...p[0]) > 0.8) p.shift() }
+  for (let q = 0; q < 6 && F.pts.length > 5; q++) { const p = F.pts; if (bent(p.at(-1), p.at(-2), p.at(-4))) p.pop(); if (bent(p[0], p[1], p[3])) p.shift() }
+  for (let k = 1; k >= 0; k -= 0.2) {
+    const P = F.pts.map(([x, y]) => { const t = x * -n[1] + y * n[0], v = x * n[0] + y * n[1]; return [(-n[1] * t + n[0] * v * k) * R + n[0] * d0, (n[0] * t + n[1] * v * k) * R + n[1] * d0] })
+    for (const [i, j] of [[0, min(3, P.length - 1)], [P.length - 1, max(0, P.length - 4)]]) { const a = atan2(P[i][1] - P[j][1], P[i][0] - P[j][0]), e = [P[i][0] + cos(a) * R * 5, P[i][1] + sin(a) * R * 5]; i ? P.push(e) : P.unshift(e) }
+    if (k <= 0 || P.every((p, i) => !i || foot([0, 0], P[i - 1], p).d > d0 * 0.86)) return P
+  }
+}
+
 // ---------- один прогон роста с заданным размахом города ----------
 const AROUND = { near: 0.55, mid: 1, wide: 1.8 }
 function grow(o, R, spec) {
   const N = o.houses, rnd = rng('grow' + o.seed), nz = noise(rng('field' + o.seed)), village = N < 60, hand = o.hand ?? {}
-  const axis = (o.axis * PI) / 180, form = shapeOf({ form: o.form, seed: o.seed }), slope = o.land === 'rocky' ? 1 : o.land === 'hills' ? 0.5 : 0
-  const up = [cos(UP), sin(UP)], U = [cos(axis), sin(axis)], notes = []
-  let V = [-U[1], U[0]]; if (V[0] * up[0] + V[1] * up[1] > 0) V = [-V[0], -V[1]] // вода лежит под городом, а не над ним
+  const UP_AT = o.up ?? UP, axis = o.toWater !== undefined ? o.toWater - PI / 2 : (o.axis * PI) / 180, form = shapeOf({ form: o.form, seed: o.seed }), slope = o.land === 'rocky' ? 1 : o.land === 'hills' ? 0.5 : 0
+  const up = [cos(UP_AT), sin(UP_AT)], U = [cos(axis), sin(axis)], notes = []
+  let V = [-U[1], U[0]]; if (o.toWater === undefined && V[0] * up[0] + V[1] * up[1] > 0) V = [-V[0], -V[1]] // вода лежит под городом, а не над ним
   const uv = (u, v) => [U[0] * u + V[0] * v, U[1] * u + V[1] * v]
   const mSide = village ? 15 : clamp(13 + sqrt(N) * 0.95, 17, 46), white = spec.keepR
 
   // --- 1. Место ---
   const rivers = [], waters = [], wid = clamp(11 + R * 0.055, 11, 30), pads = []
   const ph = rnd() * 6.28, bend = R * (0.1 + rnd() * 0.08), lam = R * (0.42 + rnd() * 0.2)
-  let shore = null, flow = null
-  if (o.water === 'river') {
+  let shore = null, back = null, flow = null
+  if (o.water === 'river' || hand.flow) {
     let P = hand.river
-    if (!P) { P = []; const d0 = wid / 2 + mSide * 0.62 + 12 + white, far = R * 3.6; for (let t = -far; t <= far; t += R * 0.3) P.push(uv(t, d0 + bend * (sin(t / lam + ph) - sin(ph)) + abs(t) * 0.1 * sin(ph * 3))) }
-    rivers.push({ r: curve(P), w: wid, nodes: P }); flow = U
+    if (hand.flow) P = realRiver(hand.flow, R, hand.flow.gap ? R * (1.02 + hand.flow.gap) + wid : wid / 2 + mSide * 0.62 + 12 + white)
+    else if (!P) { P = []; const d0 = wid / 2 + mSide * 0.62 + 12 + white, far = R * 3.6; for (let t = -far; t <= far; t += R * 0.3) P.push(uv(t, d0 + bend * (sin(t / lam + ph) - sin(ph)) + abs(t) * 0.1 * sin(ph * 3))) }
+    const w = wid * (hand.flow?.w ?? 1), a = P[0], b = P.at(-1), l = hypot(b[0] - a[0], b[1] - a[1]) || 1
+    rivers.push({ r: curve(P), w, nodes: P }); flow = hand.flow ? [(b[0] - a[0]) / l, (b[1] - a[1]) / l] : U
   }
   if (o.water === 'sea') {
-    const d0 = R * 0.34 + mSide * 0.6 + white, f = (t) => { const q = min(2.4, abs(t) / R); return d0 + R * 0.13 * q * q + bend * 0.45 * (sin(t / lam + ph) - sin(ph)) }
+    // gap — от окраины до воды, в размерах города: на карте мира берег в стороне, значит и здесь тоже
+    const d0 = hand.shore?.gap ? R * (1.02 + hand.shore.gap) : R * 0.34 + mSide * 0.6 + white, soft = (t) => { const q = min(2.4, abs(t) / R); return d0 + R * 0.13 * q * q + bend * 0.45 * (sin(t / lam + ph) - sin(ph)) }
+    // берег с карты: изгибы настоящие, но рынок и порт воду не теряют и в неё не падают
+    const real = (list, base) => (t) => { const q = clamp(t / R / list.step + (list.v.length - 1) / 2, 0, list.v.length - 1.001), i = floor(q), v = lerp(list.v[i], list.v[i + 1], q - i) * R; return base + (v < 0 ? max(v, -base * 0.45 * (1 - min(1, abs(t) / R / 1.5)) - max(0, abs(t) / R - 0.5) * R * 6) : v) + bend * 0.2 * (sin(t / lam + ph) - sin(ph)) }
+    const f = hand.shore ? real(hand.shore, d0) : soft
     const P = []; for (let t = -R * 7; t <= R * 7; t += 14) P.push(uv(t, f(t)))
     shore = { f, line: P }; waters.push([...P, uv(R * 7, R * 9), uv(-R * 7, R * 9)])
+    if (hand.back) { const g = real(hand.back, R * (1.1 + (hand.back.gap ?? 0.15))), B = []; for (let t = -R * 7; t <= R * 7; t += 14) B.push(uv(t, -g(t))); back = (t) => -g(t); waters.push([...B, uv(R * 7, -R * 9), uv(-R * 7, -R * 9)]) }
   }
+  // река кончается в море, а не течёт по его дну
+  if (shore && rivers.length) { const dry = ([x, y]) => { const t = x * U[0] + y * U[1], v = x * V[0] + y * V[1]; return min(shore.f(t) - v, back ? v - back(t) : 1e9) > -wid * 0.3 }, r = rivers[0].r; let i = 0, best = 1e9; r.forEach((p, k) => { const d = hypot(p[0], p[1]); if (d < best && dry(p)) (best = d), (i = k) }); let a = i, b = i; while (a > 0 && dry(r[a - 1])) a--; while (b < r.length - 1 && dry(r[b + 1])) b++; rivers[0].r = r.slice(max(0, a - 1), b + 2) }
   if (o.streets === 'canal') {
     const a = R * 0.4 + white * 0.5, e = R * 5, w = clamp(R * 0.035, 5, 9)
     for (const v of o.water === 'none' ? [-a, a] : [-a]) rivers.push({ r: curve([uv(-e, v * 1.9), uv(-R * 1.4, v * 1.25), uv(-R * 0.5, v), uv(0, v * 0.95), uv(R * 0.5, v), uv(R * 1.4, v * 1.2), uv(e, v * 2.1)]), w, canal: 1 })
@@ -87,7 +110,7 @@ function grow(o, R, spec) {
   const wetCells = new Cells(40)
   rivers.forEach((q) => { for (let i = 1; i < q.r.length; i++) { const b = box([q.r[i - 1], q.r[i]]); wetCells.add({ a: q.r[i - 1], b: q.r[i], w: q.w, q }, b[0] - 40, b[1] - 40, b[2] + 40, b[3] + 40) } })
   /** Метры до воды; в воде — меньше нуля. Дальше 40 м точность не нужна. */
-  const wet = (p, main = false) => { let d = 60; for (const s of wetCells.near(p[0], p[1], p[0], p[1])) if (!main || !s.q.canal) d = min(d, foot(p, s.a, s.b).d - s.w / 2); if (shore) d = min(d, shore.f(p[0] * U[0] + p[1] * U[1]) - (p[0] * V[0] + p[1] * V[1])); return d }
+  const wet = (p, main = false) => { let d = 60; for (const s of wetCells.near(p[0], p[1], p[0], p[1])) if (!main || !s.q.canal) d = min(d, foot(p, s.a, s.b).d - s.w / 2); if (shore) { const t = p[0] * U[0] + p[1] * U[1], v = p[0] * V[0] + p[1] * V[1]; d = min(d, shore.f(t) - v); if (back) d = min(d, v - back(t)) } return d }
   const river = rivers.find((q) => !q.canal)
   /** По ту ли сторону реки от рынка: счёт пересечений прямой */
   const bankOf = new Map(), across = (p) => { if (!river) return false; const key = round(p[0] / 4) * 20011 + round(p[1] / 4), old = bankOf.get(key); if (old !== undefined) return old; const v = overRiver(p); bankOf.set(key, v); return v }
@@ -107,15 +130,15 @@ function grow(o, R, spec) {
   let M = [0, 0]
   const keep = white ? { x: 0, y: 0, r: white } : null
   const ends = []
-  if (hand.roads?.length) for (const e of hand.roads) ends.push(atan2(e[1], e[0]))
-  else {
+  if (hand.roads?.length) for (const e of hand.roads) { const a0 = atan2(e[1], e[0]); if (!hand.real) { ends.push(a0); continue } for (const d of [0, 0.12, -0.12, 0.25, -0.25, 0.4, -0.4, 0.55, -0.55]) { const a = a0 + d; if ([1.5, 1.8, 2.1].every((m) => wet([cos(a) * R * m, sin(a) * R * m], true) > (m > 1.5 ? 4 : 14)) || (abs(d) > 0.3 && wet([cos(a) * R * 1.5, sin(a) * R * 1.5], true) > 14)) { if (!ends.some((b) => abs(wrap(a - b)) < 0.4)) ends.push(a); break } } }
+  if (!ends.length) {
     const spin = rnd() * 6.28, want = clamp(o.roads, 1, 6)
     for (let k = 0; k < want; k++) {
       let best = null
       for (let i = 0; i < 40; i++) {
         const a = spin + (i / 40) * 2 * PI, p = [cos(a) * R * 1.6, sin(a) * R * 1.6], gap = ends.length ? min(...ends.map((e) => abs(wrap(a - e)))) : 2
         if (wet(p, true) < 14 || (shore && wet([p[0] * 0.8, p[1] * 0.8]) < 20)) continue
-        let v = min(gap, (2 * PI) / want) - slope * 0.9 * max(0, cos(a - UP) - 0.25) * 2 + rnd() * 0.25
+        let v = min(gap, (2 * PI) / want) - slope * 0.9 * max(0, cos(a - UP_AT) - 0.25) * 2 + rnd() * 0.25
         if (river) v += k === 0 ? (across(p) ? -0.5 : 0.3) : k === 1 ? (across(p) ? 1.6 : 0) : 0
         if (gap < 0.5) v -= 3
         if (!best || v > best.v) best = { a, v }
@@ -162,6 +185,8 @@ function grow(o, R, spec) {
   ends.forEach((a, k) => {
     let P = route(M, [cos(a) * far, sin(a) * far]); if (P.length < 3) return
     P[0] = M
+    // за бродом дорога не обрывается на берегу, а идёт дальше
+    if (hand.real && wet(P.at(-1), true) < 45) { const e = P.at(-1), l = hypot(e[0], e[1]) || 1, q = (m) => [e[0] + (e[0] / l) * R * m, e[1] + (e[1] / l) * R * m]; if ([0.3, 0.7, 1.2].every((m) => wet(q(m), true) > 5)) for (const m of [0.3, 0.7, 1.2]) P.push(q(m)) }
     for (const p of P) used[clamp(round(p[1] / g) + n, 0, size - 1) * size + clamp(round(p[0] / g) + n, 0, size - 1)] = 1
     P = soften(P.filter((_, i) => i === 0 || i === P.length - 1 || i % 2 === 0), 2)
     // общий участок дорог не рисуем дважды: новая дорога отходит от старой развилкой
@@ -237,6 +262,16 @@ function grow(o, R, spec) {
     darktower: [(q) => q.e * 1.4 - (q.road() < 40 ? 0.8 : 0) + slope * q.up * 0.5, () => 'На отшибе: соседи не любят вспышек по ночам.']
   }
   const pin = (kind, p, L, W) => { const a = facing(p, M), r = rect(p[0], p[1], L, W, a); if (!free(r, 3, 0.5)) return null; const s = { kind, x: p[0], y: p[1], a, L, W, r, e: reach(p), why: 'Вы поставили его здесь сами.' }; sites.push(s); lane(s, 4); return s }
+  for (const q of o.plots ?? []) {
+    // именные здания мира: у каждого своё место, прежняя сторона города сохраняется
+    const [L, W] = [q.L, q.W], at = [q.at[0] * R, q.at[1] * R], out = q.zone === 'out', keepAt = (p) => -hypot(p.p[0] - at[0], p.p[1] - at[1]) / R
+    const rule = q.near === 'water' && (river || shore) ? (p) => keepAt(p) * 0.6 - max(0, p.w - 4) / 9 : RULE[q.rule] && q.rule !== 'plot' ? (p) => RULE[q.rule][0](p) + keepAt(p) * 0.35 : keepAt
+    let s = null
+    for (const k of [1, 0.8, 0.62, 0.45]) if ((s = place(q.kind, out ? 'out' : 'in', rule, max(6, L * k), max(5, W * k), { plot: q, why: '' }))) break
+    if (!s) for (const k of [0.8, 0.5]) if ((s = place(q.kind, 'out', rule, max(6, L * k), max(5, W * k), { plot: q, why: '' }))) break
+    if (!s) notes.push(q.name)
+    if (q.kind === 'cathedral') temple = s
+  }
   for (const kind of spec.kinds) {
     const [L, W] = dim(kind), [rule, why] = RULE[kind] ?? (WONDER_KINDS.includes(kind) ? [(q) => -q.m / 9 - q.e * 0.6, () => 'В самой середине: город рос вокруг него, и видно его с любой дороги.'] : null) ?? [(q) => -abs(q.e - 0.5), () => '']
     if (['shipyard', 'lighthouse'].includes(kind) && !river && !shore) { notes.push(`${PLACES[kind]}: нужна река или море.`); continue }
@@ -266,7 +301,7 @@ function grow(o, R, spec) {
     const t = atan2(p[1], p[0]) + PI / 2
     switch (o.streets) {
       case 'grid': case 'canal': return axis
-      case 'terrace': return UP + PI / 2 + nz(p[0] / 150, p[1] / 150) * 0.35
+      case 'terrace': return UP_AT + PI / 2 + nz(p[0] / 150, p[1] / 150) * 0.35
       case 'shore': return axis + (shore || river ? 0 : nz(p[0] / 190, p[1] / 190) * 0.3)
       case 'rings': return t
       default: return t + nz(p[0] / 75, p[1] / 75) * 0.95
@@ -359,7 +394,7 @@ export function planCity(o) {
   const white = o.castle === 'white' && N >= 250 ? clamp(24 + sqrt(N) * 1.5, 38, 75) : 0
   const wonder = white ? null : wonderOf(o)
   const kinds = [...(wonder ? [wonder] : []), ...(o.castle !== 'none' && !white ? ['castle'] : []), ...(o.temple ? ['cathedral'] : []), ...(o.hall ? ['townhall'] : []), ...o.extra.filter((k) => PLACES[k])]
-  const k = clamp(N / 520 + 0.36, 0.42, 1), big = kinds.reduce((s, q) => { const [L, W] = MON_SIZE[q === 'townhall' ? 'hall' : q] ?? [16, 11]; return s + (L * k + 8) * (W * k + 8) }, 0)
+  const k = clamp(N / 520 + 0.36, 0.42, 1), big = (o.plots ?? []).reduce((s, q) => s + (q.zone === 'out' ? 0 : (q.L + 8) * (q.W + 8)), 0) + kinds.reduce((s, q) => { const [L, W] = MON_SIZE[q === 'townhall' ? 'hall' : q] ?? [16, 11]; return s + (L * k + 8) * (W * k + 8) }, 0)
   const around = AROUND[o.around] ?? 1, spec = { kinds, walled, keepR: white, around }, out = N < 90 ? 0 : walled ? 0.13 : 0.08, need = round(N * (1 - out))
   let R = sqrt((need * ({ row: 118, court: 122, yards: 330 }[o.lots] ?? 120) * (village ? 1.25 : 1) + big * 1.4) / PI) + white * 0.75, C = null
   for (let i = 0, lo = 0; i < 9; i++) {
@@ -449,20 +484,22 @@ export function planCity(o) {
   const born = new Set(sites.filter((s) => s.born === 8))
   // проезды к округе не должны резать дома и стену
   for (let i = streets.length - 1; i >= 0; i--) { const s = streets[i]; if (s.kind === 'lane' && s.e !== 0 && s.t > 1.05) { s.born = 8; if (busy.some((h) => s.r.some((p, j) => j && abs(p[0] - h[0][0]) < 60 && segRect(s.r[j - 1], p, h) < 1.6)) || (wall && s.r.some((p, j) => j && ring.some((a, m) => cuts(s.r[j - 1], p, a, ring[(m + 1) % ring.length]) !== null)))) streets.splice(i, 1) } }
-  const fields = [], fieldN = round(clamp(N / 16, village ? 6 : 8, 44) * sqrt(around))
+  const fields = [], fieldN = round(clamp(N / 16, village ? 6 : 8, 44) * sqrt(around) * (o.fields ?? 1))
   for (let i = 0; i < 1400 && fields.length < fieldN; i++) {
     const f = farms.length && rnd() < 0.7 ? farms[floor(rnd() * farms.length)] : null, a = rnd() * 6.283, d = f ? 22 + rnd() * 95 : C.R * (1.15 + rnd() * 0.95 * around), p = [(f?.x ?? 0) + cos(a) * d, (f?.y ?? 0) + sin(a) * d], e = reach(p)
     if (e < 1.12 || e > 1.2 + 1.1 * around || (C.slope && C.rise(p) > (C.slope > 0.7 ? 0.5 : 1.3))) continue
     const q = C.nearestAny(p); if (q.d > 130) continue
     const A = q.s.r[q.i - 1], B = q.s.r[q.i], r = rect(p[0], p[1], 38 + rnd() * 50, 20 + rnd() * 16, atan2(B[1] - A[1], B[0] - A[0]) + (rnd() < 0.3 ? PI / 2 : 0))
     if (i < 900 && !f && fields.length > 3 && !fields.some((h) => hypot(h[0][0] - p[0], h[0][1] - p[1]) < 95)) continue
+    // поле длинное: река может пройти между его углами
+    if ([0.17, 0.33, 0.5, 0.67, 0.83].some((u) => [0.25, 0.5, 0.75].some((v) => C.wet([0, 1].map((c) => (r[0][c] * (1 - u) + r[1][c] * u) * (1 - v) + (r[3][c] * (1 - u) + r[2][c] * u) * v)) < 5))) continue
     if (!C.free(r, 2.5, 3) || !outside(r, 16) || busy.some((h) => hit(r, h, 5)) || fields.some((h) => hit(r, h, 1.5)) || C.greens.some((h) => hit(r, h.r, 2))) continue
     fields.push(r)
   }
 
   // --- пристани ---
   const planks = []
-  if (C.shore) for (let t = -C.R * 0.62, m = 0; t <= C.R * 0.62 && m < 8; t += clamp(C.R * 0.24, 26, 60)) { const v = C.shore.f(t), L = 20 + rnd() * 14; planks.push({ r: [C.uv(t, v - 4), C.uv(t + 2, v + L)], w: village ? 2.8 : 4.2 }); m++ }
+  if (C.shore && !o.hand?.shore?.gap) for (let t = -C.R * 0.62, m = 0; t <= C.R * 0.62 && m < 8; t += clamp(C.R * 0.24, 26, 60)) { const v = C.shore.f(t), L = 20 + rnd() * 14; planks.push({ r: [C.uv(t, v - 4), C.uv(t + 2, v + L)], w: village ? 2.8 : 4.2 }); m++ }
   else if (C.river) for (let d = 0, l = lineLen(C.river.r), last = -99; d < l; d += 8) { const { p, a } = along(C.river.r, d); if (reach(p) > 0.85 || d - last < 74 || rnd() < 0.6) continue; const side = C.across([p[0] - sin(a) * C.river.w, p[1] + cos(a) * C.river.w]) ? -1 : 1, h = C.river.w / 2, q = (v) => [p[0] - sin(a) * v * side, p[1] + cos(a) * v * side]; if (C.nearestAny(p).d < 14 || busy.some((b) => segRect(q(h + 3), q(h * 0.35), b) < 1)) continue; planks.push({ r: [q(h + 2.5), q(h * 0.35)], w: 2.8 }); last = d }
 
   return { ...C, homes, wall, ring, gates, fields, planks, c0, walled, farms, born, story: tell(C, { N, homes, gates, walled, planks, fields, farms, sites, village, suburb }) }

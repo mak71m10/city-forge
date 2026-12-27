@@ -21,6 +21,18 @@ export function makeCity(input) {
 function quarters(C, o) {
   const N = o.houses, [cx, cy] = C.c0, reachOf = (a) => { const d = [cos(a) * 1e4 + cx, sin(a) * 1e4 + cy]; let t = 1; C.ring.forEach((p, i) => { const k = cuts([cx, cy], d, p, C.ring[(i + 1) % C.ring.length]); if (k !== null) t = min(t, k) }); return t * 1e4 }
   const arc = (a, b, k) => { const n = max(2, Math.ceil((b - a) / 0.16)); return Array.from({ length: n + 1 }, (_, i) => { const t = a + ((b - a) * i) / n, d = reachOf(t) * k; return [cx + cos(t) * d, cy + sin(t) * d] }) }
+  if (o.quarters?.length) {
+    // названия кварталов заданы: каждый остаётся на своей стороне города
+    const Q = o.quarters.map((q, i) => ({ ...q, i })), c = Q.length > 2 || Q.length === 1 ? Q.reduce((b, q) => (q.d < b.d ? q : b)) : null, rest = Q.filter((q) => q !== c).sort((a, b) => a.d - b.d), out = new Array(Q.length), full = 2 * PI
+    if (c) out[c.i] = { name: c.name, ring: arc(0, full - 0.16, rest.length ? 0.42 : 0.97), why: '', core: 1 }
+    const half = rest.length > 8 ? Math.floor(rest.length * 0.4) : 0
+    for (const [list, k0, k1] of half ? [[rest.slice(0, half), 0.425, 0.68], [rest.slice(half), 0.685, 0.975]] : [[rest, c ? 0.425 : 0.02, 0.975]]) {
+      const n = list.length, s = list.map((q) => ({ q, a: (q.a + 4 * PI) % full })).sort((a, b) => a.a - b.a); if (!n) continue
+      const base = s[0].a, at = s.map((p, i) => (p.a + base + (i * full) / n) / 2)
+      s.forEach((p, i) => { const a = (at[i] + (i ? at[i - 1] : at[n - 1] - full)) / 2, b = (at[i] + (i + 1 < n ? at[i + 1] : at[0] + full)) / 2, e = n === 1 ? a + full - 0.16 : b; out[p.q.i] = { name: p.q.name, ring: [...arc(a, e, k1), ...arc(a, e, k0).reverse()], why: '' } })
+    }
+    return out
+  }
   if (N < 90) return [{ name: N < 60 ? '' : 'Слобода', ring: arc(0, 2 * PI - 0.16, 0.97), why: '' }]
   const want = N > 700 ? 7 : N > 250 ? 5 : 3, norm = (a) => (a + 4 * PI) % (2 * PI)
   let cut = C.roads.map((s) => { const p = s.r.find((q) => hypot(q[0] - cx, q[1] - cy) > C.R * 0.6) ?? s.r.at(-1); return norm(atan2(p[1] - cy, p[0] - cx)) }).sort((a, b) => a - b).filter((a, i, l) => !i || a - l[i - 1] > 0.35)
@@ -46,6 +58,9 @@ function toCity(C, o) {
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9
   const take = (r) => { for (const [x, y] of r) (x0 = min(x0, x)), (x1 = max(x1, x)), (y0 = min(y0, y)), (y1 = max(y1, y)) }
   C.homes.forEach((h) => take(h.r)); C.sites.forEach((s) => take(s.r)); C.fields.forEach(take); C.planks.forEach((q) => take(q.r)); if (C.wall) take(C.wall)
+  // вода в стороне от города всё равно должна попасть на лист
+  if (C.shore && o.hand?.shore?.gap) take([C.uv(0, C.shore.f(0) + C.R * 0.28)])
+  if (C.river && o.hand?.flow?.gap) { const p = C.river.r.reduce((a, b) => (hypot(b[0], b[1]) < hypot(a[0], a[1]) ? b : a)), l = hypot(p[0], p[1]) || 1; take([[p[0] * (1 + (C.R * 0.2) / l), p[1] * (1 + (C.R * 0.2) / l)]]) }
   x0 -= wide; x1 += wide; y0 -= wide; y1 += wide
   const wish = max((y1 - y0) / (x1 - x0), 0.62), gy = (x1 - x0) * wish - (y1 - y0)
   if (gy > 0) (y0 -= gy / 2), (y1 += gy / 2)
@@ -74,13 +89,16 @@ function toCity(C, o) {
     })
     flush()
   }
-  const dists = dist.map((q) => q.ring), buildings = [], birth = [], sites = [], landmarks = []
-  const put = (r, special, b) => { const c = mid(r); buildings.push([dists.findIndex((q, i) => i && inside(c, q)) >= 0 ? dists.findIndex((q, i) => i && inside(c, q)) : inside(c, dists[0]) ? 0 : -1, special, ...fl(r)]); birth.push(b) }
+  const dists = dist.map((q) => q.ring), buildings = [], birth = [], sites = [], landmarks = [], plots = {}
+  const own = o.quarters?.length ? (c) => { const i = dist.findIndex((q) => !q.core && inside(c, q.ring)); return i >= 0 ? i : dist.findIndex((q) => q.core && inside(c, q.ring)) } : null
+  const put = (r, special, b) => { const c = mid(r); if (own) { buildings.push([own(c), special, ...fl(r)]); birth.push(b); return } buildings.push([dists.findIndex((q, i) => i && inside(c, q)) >= 0 ? dists.findIndex((q, i) => i && inside(c, q)) : inside(c, dists[0]) ? 0 : -1, special, ...fl(r)]); birth.push(b) }
   for (const h of C.homes) put(h.r, 0, h.born)
   for (const q of C.sites) {
     const kind = q.kind === 'castle' && CASTLE_KINDS.includes(o.castle) ? o.castle : q.kind, name = PLACES[kind] ?? OUTSIDE_ONE[kind], [x, y] = at([q.x, q.y])
-    put(q.r, 1, q.born)
+    const P = q.plot
+    put(q.r, P ? P.special : 1, q.born)
     const b = buildings.length - 1, fx = -sin(q.a), fy = cos(q.a)
+    if (P) { plots[P.id] = b; if (P.name) landmarks.push({ b, name: P.name }); if (P.site) sites.push({ kind: P.site, ...(P.name ? { name: P.name } : {}), b, r: fl(q.r), x, y, fx: +fx.toFixed(4), fy: +fy.toFixed(4), L: rd(q.L * s), W: rd(q.W * s) }); continue }
     sites.push({ kind, name, b, r: fl(q.r), x, y, fx: +fx.toFixed(4), fy: +fy.toFixed(4), L: rd(q.L * s), W: rd(q.W * s), why: q.why }); landmarks.push({ b, name })
   }
   if (C.keep) {
@@ -91,7 +109,7 @@ function toCity(C, o) {
   }
   const big = 9000, castle = C.sites.find((q) => q.kind === 'castle')
   return {
-    format: 'city-forge', version: 2, name: o.name, options: { ...o, name: undefined, hand: o.hand ?? undefined }, w: W, h: H, districts: dist.map((q) => { const [x, y] = at(q === dist[0] && dist.length > 1 ? C.c0 : mid(q.ring)); return { name: q.name, why: q.why, x, y } }), buildings, born: birth, floors: storeys(o, buildings, birth, sites, at(C.c0), C.R * s), ids: buildings.map((_, i) => i), landmarks, story: C.story, notes: C.notes,
+    format: 'city-forge', version: 2, name: o.name, options: { ...o, plots: undefined, quarters: undefined, name: undefined, hand: o.hand ?? undefined }, w: W, h: H, districts: dist.map((q) => { const [x, y] = at(q === dist[0] && dist.length > 1 ? C.c0 : mid(q.ring)); return { name: q.name, why: q.why, x, y } }), buildings, born: birth, floors: storeys(o, buildings, birth, sites, at(C.c0), C.R * s), ids: buildings.map((_, i) => i), landmarks, ...(o.plots ? { plots } : {}), story: C.story, notes: C.notes,
     // опоры планировки: их можно перетащить, и город вырастет заново вокруг них
     seedPlan: { x0, y0, s, R: +C.R.toFixed(1), market: at(C.M), ...(C.river ? { river: C.river.nodes.map(at) } : {}), roads: C.roads.map((q) => at(q.r.find((p) => hypot(p[0], p[1]) > C.R * 1.35) ?? q.r.at(-1))), ...(castle ? { castle: at([castle.x, castle.y]) } : {}) },
     scene: {
