@@ -60,14 +60,17 @@ export const CASTLE_KINDS = ['castle', 'ring', 'burg', 'rampart', 'spire']
 export const PLACES = {
   cathedral: 'Храм', townhall: 'Ратуша', market: 'Крытый рынок', belltower: 'Часовая башня', palace: 'Дворец', bank: 'Банк', academy: 'Академия', fort: 'Казармы',
   arena: 'Арена', factory: 'Мастерские', warehouse: 'Склады', shipyard: 'Верфь', lighthouse: 'Маяк', longhouse: 'Длинный дом', darktower: 'Башня мага', castle: 'Замок', ring: 'Круглый донжон', burg: 'Горный бург', rampart: 'Бастионы', spire: 'Замок шпилей', whitecitadel: 'Белая цитадель',
-  worldtree: 'Исполинская ива', skytower: 'Великая башня', greatdome: 'Великий купол', ziggurat: 'Висячие сады', pagoda: 'Девять ярусов', kinghall: 'Врата предков', starspire: 'Звёздный шпиль', meadhall: 'Чертог героев', clockwork: 'Великие часы'
+  worldtree: 'Исполинская ива', skytower: 'Великая башня', greatdome: 'Великий купол', ziggurat: 'Висячие сады', pagoda: 'Девять ярусов', kinghall: 'Врата предков', starspire: 'Звёздный шпиль', meadhall: 'Чертог героев', clockwork: 'Великие часы',
+  throneportico: 'Зал с колоннадой', basaltkeep: 'Чёрный замок', bellloggia: 'Большая колокольня', beaconabbey: 'Собор-маяк', compasslight: 'Смотровая башня', sevenarches: 'Семь арок', brazierchurch: 'Собор пламени', shieldhall: 'Зал щитов', timbercrown: 'Бревенчатый дворец', astraldome: 'Собор со звездой', claylantern: 'Башня-фонарь', vaultclock: 'Банк с часами'
 }
 /** Чудо города: одна огромная постройка посередине. У каждой культуры своё, но можно выбрать любое. */
-export const WONDER_KINDS = ['worldtree', 'skytower', 'greatdome', 'ziggurat', 'pagoda', 'kinghall', 'starspire', 'meadhall', 'clockwork']
+export const WONDER_KINDS = ['worldtree', 'skytower', 'greatdome', 'ziggurat', 'pagoda', 'kinghall', 'starspire', 'meadhall', 'clockwork',
+  'throneportico', 'basaltkeep', 'bellloggia', 'beaconabbey', 'compasslight', 'sevenarches', 'brazierchurch', 'shieldhall', 'timbercrown', 'astraldome', 'claylantern', 'vaultclock']
 export const WONDERS = { none: 'Нет', auto: 'По культуре', ...Object.fromEntries(WONDER_KINDS.map((k) => [k, PLACES[k]])) }
 const OWN_WONDER = {
-  worldtree: 'elf grove yew thatch', skytower: 'empire shore harbor gloom', greatdome: 'church south tuscan hacienda league', ziggurat: 'desert adobe windtower redclay', pagoda: 'dragon paper islands cloud',
-  kinghall: 'dwarf forge', starspire: 'night', meadhall: 'norse fjord terem oak', clockwork: 'gnome alpine'
+  worldtree: 'elf grove thatch', skytower: 'empire', greatdome: 'church tuscan', ziggurat: 'desert adobe', pagoda: 'paper islands cloud',
+  kinghall: 'dwarf', starspire: 'night', meadhall: 'norse terem oak', clockwork: 'gnome',
+  basaltkeep: 'gloom', beaconabbey: 'shore harbor', shieldhall: 'fjord', timbercrown: 'yew', claylantern: 'dragon', vaultclock: 'alpine', sevenarches: 'redclay', throneportico: 'league', bellloggia: 'south', compasslight: 'windtower', astraldome: 'hacienda', brazierchurch: 'forge'
 }
 export const wonderOf = (o) => (o.wonder === 'auto' ? WONDER_KINDS.find((k) => OWN_WONDER[k].split(' ').includes(o.culture)) ?? 'skytower' : WONDER_KINDS.includes(o.wonder) ? o.wonder : null)
 export const EXTRA = ['market', 'belltower', 'palace', 'bank', 'academy', 'fort', 'arena', 'factory', 'warehouse', 'shipyard', 'lighthouse', 'darktower']

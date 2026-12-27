@@ -51,6 +51,8 @@ ROOMS.skytower = ROOMS.starspire = ROOMS.pagoda = [['Зал', ['altar', 'benches
 ROOMS.greatdome = ROOMS.ziggurat = [['Большой зал', ['altar', 'benches', 'benches', 'benches']], ['Придел', ['altar', 'benches']], ['Сокровищница', ['chest', 'chest']], ['Комната хранителя', ['bed', 'desk']]]
 ROOMS.kinghall = ROOMS.meadhall = [['Чертог', ['longtable', 'hearth', 'benches', 'benches']], ['Оружейная', ['shelf', 'chest']], ['Погреб', ['barrels', 'barrels', 'sacks']], ['Покои', ['bed', 'chest']]]
 ROOMS.clockwork = [['Машинный зал', ['millstone', 'millstone', 'bench']], ['Мастерская', ['bench', 'shelf', 'table']], ['Комната мастера', ['bed', 'desk']]]
+ROOMS.compasslight = ROOMS.claylantern = ROOMS.bellloggia = ROOMS.skytower; ROOMS.beaconabbey = ROOMS.brazierchurch = ROOMS.astraldome = ROOMS.greatdome; ROOMS.basaltkeep = ROOMS.castle; ROOMS.throneportico = ROOMS.shieldhall = ROOMS.timbercrown = ROOMS.kinghall
+ROOMS.sevenarches = [['Караульная', ['table', 'benches', 'chest']], ['Комната писаря', ['desk', 'shelf']]]; ROOMS.vaultclock = [['Зал менял', ['desk', 'desk', 'benches']], ['Хранилище', ['chest', 'chest', 'chest']], ['Комната часовщика', ['bench', 'shelf', 'bed']]]
 ROOMS.shipyard = [['Стапель', ['bench', 'bench', 'bench', 'barrels']], ['Парусная', ['loom', 'shelf']], ['Контора', ['desk', 'shelf']]]
 const WHEN = ['', 'Стоит у дороги с самого начала.', 'Один из первых дворов у рынка.', 'Поднялся вместе с большими стройками.', 'Старый город: первые семьи строились ближе к рынку и колодцу.', 'Город вырос: здесь было свободное место у новой улицы.', 'Построен, когда возводили стену.', 'Слобода у ворот: за стеной не платят городскую подать.', 'Окраина.']
 /** Есть ли у места план комнат: у кладбища и каменоломни комнат нет */

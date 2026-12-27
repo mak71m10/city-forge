@@ -2,6 +2,7 @@ export const MON_SIZE = {
   palace: [66, 42], whitecitadel: [150, 150], cathedral: [52, 28], arena: [70, 56], hall: [40, 24], bank: [26, 18], academy: [38, 30], fort: [50, 40], castle: [58, 48], ring: [54, 54], burg: [58, 48], rampart: [64, 64], spire: [54, 54],
   warehouse: [30, 13], shipyard: [34, 16], factory: [32, 15], lighthouse: [11, 11], belltower: [9, 9], darktower: [18, 18], market: [24, 13], longhouse: [26, 13],
   worldtree: [46, 46], skytower: [40, 40], greatdome: [56, 46], ziggurat: [66, 66], pagoda: [42, 42], kinghall: [60, 46], starspire: [36, 36], meadhall: [58, 38], clockwork: [32, 32],
+  throneportico: [60, 46], basaltkeep: [54, 54], bellloggia: [40, 40], beaconabbey: [40, 40], compasslight: [40, 40], sevenarches: [66, 66], brazierchurch: [56, 46], shieldhall: [58, 38], timbercrown: [58, 38], astraldome: [36, 36], claylantern: [42, 42], vaultclock: [32, 32],
   // за стеной
   farm: [15, 9], barn: [18, 10], cowshed: [20, 8], pigsty: [12, 6], mill: [9, 9], watermill: [13, 9], mine: [18, 13], sawmill: [20, 11], inn: [18, 12], tannery: [18, 11], graveyard: [22, 18], quarry: [26, 20], smithy: [12, 9], granary: [9, 9]
 }
